@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Environment Variable Manager</title>
+<meta name="description" content="Manage, validate, and export .env files with type detection, grouping, and template presets.">
+<meta property="og:title" content="Environment Variable Manager">
+<meta property="og:description" content="Manage, validate, and export .env files with type detection, grouping, and template presets.">
+<meta property="og:type" content="website">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0a0a;--card:#111827;--accent:#22c55e;--accent-hover:#16a34a;--text:#e5e7eb;--text-dim:#9ca3af;--border:#1f2937;--danger:#ef4444;--warn:#f59e0b;--input-bg:#1a1a2e}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+header{background:var(--card);border-bottom:1px solid var(--border);padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem}
+header h1{font-size:1.25rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+header h1 span{color:var(--accent)}
+.header-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+button{cursor:pointer;border:1px solid var(--border);border-radius:6px;padding:.5rem 1rem;font-size:.8rem;font-weight:500;transition:all .15s;background:var(--card);color:var(--text)}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+button.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+button.danger{border-color:var(--danger);color:var(--danger)}
+button.danger:hover{background:var(--danger);color:#fff}
+main{max-width:960px;margin:1.5rem auto;padding:0 1rem}
+.toolbar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center}
+.search-box{flex:1;min-width:200px;background:var(--input-bg);border:1px solid var(--border);border-radius:6px;padding:.45rem .75rem;color:var(--text);font-size:.85rem}
+.search-box:focus{outline:none;border-color:var(--accent)}
+.search-box::placeholder{color:var(--text-dim)}
+select{background:var(--input-bg);border:1px solid var(--border);border-radius:6px;padding:.45rem .5rem;color:var(--text);font-size:.85rem}
+.group-section{margin-bottom:1.25rem;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.group-header{background:var(--card);padding:.65rem 1rem;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.group-header:hover{background:#1a2236}
+.group-header h2{font-size:.9rem;display:flex;align-items:center;gap:.5rem}
+.group-badge{background:var(--accent);color:#000;font-size:.7rem;font-weight:700;padding:.15rem .45rem;border-radius:10px}
+.group-arrow{transition:transform .2s;font-size:.75rem;color:var(--text-dim)}
+.group-arrow.open{transform:rotate(90deg)}
+.group-body{padding:.5rem}
+.var-row{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:6px;margin-bottom:.25rem;background:var(--bg);border:1px solid transparent;transition:border-color .15s}
+.var-row:hover{border-color:var(--border)}
+.var-row.has-error{border-color:var(--danger)}
+.var-row.has-warn{border-color:var(--warn)}
+.var-key{width:220px;min-width:140px;font-family:'SF Mono',Monaco,'Cascadia Code',monospace;font-size:.82rem;background:var(--input-bg);border:1px solid var(--border);border-radius:4px;padding:.35rem .5rem;color:var(--text)}
+.var-key:focus,.var-val:focus{outline:none;border-color:var(--accent)}
+.var-val{flex:1;font-family:'SF Mono',Monaco,'Cascadia Code',monospace;font-size:.82rem;background:var(--input-bg);border:1px solid var(--border);border-radius:4px;padding:.35rem .5rem;color:var(--text)}
+.var-type{font-size:.65rem;padding:.15rem .4rem;border-radius:4px;font-weight:600;text-transform:uppercase;min-width:48px;text-align:center}
+.type-string{background:#1e3a5f;color:#60a5fa}
+.type-number{background:#3b1f5e;color:#c084fc}
+.type-boolean{background:#3b5e1f;color:#86efac}
+.type-url{background:#5e3b1f;color:#fbbf24}
+.type-email{background:#5e1f3b;color:#f472b6}
+.var-actions{display:flex;gap:.25rem}
+.var-actions button{padding:.3rem .45rem;font-size:.75rem;border:none;background:transparent;color:var(--text-dim)}
+.var-actions button:hover{color:var(--accent);background:transparent}
+.var-actions button.del:hover{color:var(--danger)}
+.empty-state{text-align:center;padding:3rem 1rem;color:var(--text-dim)}
+.empty-state p{margin-bottom:1rem;font-size:.9rem}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;align-items:center;justify-content:center}
+.modal-overlay.show{display:flex}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1.5rem;max-width:500px;width:90%;max-height:80vh;overflow-y:auto}
+.modal h3{margin-bottom:1rem;font-size:1rem}
+.modal-actions{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem}
+.validation-panel{margin-bottom:1rem;border-radius:8px;overflow:hidden;display:none}
+.validation-panel.show{display:block}
+.validation-panel .panel-header{background:var(--card);padding:.5rem .75rem;font-size:.82rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+.validation-panel .panel-body{padding:.5rem .75rem;font-size:.8rem}
+.validation-panel.error .panel-header{color:var(--danger)}
+.validation-panel.warn .panel-header{color:var(--warn)}
+.val-item{padding:.25rem 0;display:flex;align-items:center;gap:.5rem}
+.val-item .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.val-item .dot.err{background:var(--danger)}
+.val-item .dot.wrn{background:var(--warn)}
+.preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.preset-card{border:1px solid var(--border);border-radius:8px;padding:1rem;cursor:pointer;transition:all .15s}
+.preset-card:hover{border-color:var(--accent);background:#1a2236}
+.preset-card h4{font-size:.85rem;margin-bottom:.25rem;color:var(--accent)}
+.preset-card p{font-size:.75rem;color:var(--text-dim)}
+.import-area{width:100%;min-height:120px;background:var(--input-bg);border:1px solid var(--border);border-radius:6px;padding:.75rem;color:var(--text);font-family:'SF Mono',Monaco,monospace;font-size:.82rem;resize:vertical}
+.import-area:focus{outline:none;border-color:var(--accent)}
+.export-filename{background:var(--input-bg);border:1px solid var(--border);border-radius:4px;padding:.35rem .5rem;color:var(--text);font-size:.82rem;width:100%;margin-top:.5rem}
+.footer-info{margin-top:2rem;text-align:center;font-size:.75rem;color:var(--text-dim);padding-bottom:2rem}
+@media(max-width:640px){
+  .var-row{flex-wrap:wrap}
+  .var-key{width:100%;min-width:0}
+  .var-val{width:100%}
+  .preset-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>.env</span> Variable Manager</h1>
+  <div class="header-actions">
+    <button onclick="importFile()" title="Import .env file">Import</button>
+    <button onclick="showExportModal()" class="primary" title="Export variables">Export</button>
+    <button onclick="showPresetModal()" title="Load template preset">Presets</button>
+    <button onclick="validate()" title="Validate all variables">Validate</button>
+  </div>
+</header>
+
+<main>
+  <div class="toolbar">
+    <input type="text" class="search-box" id="searchInput" placeholder="Search variables..." oninput="render()">
+    <select id="filterType" onchange="render()">
+      <option value="">All types</option>
+      <option value="string">String</option>
+      <option value="number">Number</option>
+      <option value="boolean">Boolean</option>
+      <option value="url">URL</option>
+      <option value="email">Email</option>
+    </select>
+    <button onclick="addVariable()" class="primary">+ Add Variable</button>
+  </div>
+
+  <div class="validation-panel" id="validationPanel">
+    <div class="panel-header" id="valHeader"></div>
+    <div class="panel-body" id="valBody"></div>
+  </div>
+
+  <div id="groupsContainer"></div>
+  <div class="empty-state" id="emptyState" style="display:none">
+    <p>No environment variables yet.</p>
+    <button onclick="showPresetModal()" class="primary">Load a Preset</button>
+    <span style="margin:0 .5rem;color:var(--text-dim)">or</span>
+    <button onclick="addVariable()">Add Variable</button>
+  </div>
+</main>
+
+<div class="footer-info">Environment Variable Manager &mdash; All data stays in your browser.</div>
+
+<!-- Preset Modal -->
+<div class="modal-overlay" id="presetModal">
+  <div class="modal">
+    <h3>Template Presets</h3>
+    <div class="preset-grid">
+      <div class="preset-card" onclick="loadPreset('node')">
+        <h4>Node.js</h4>
+        <p>Express, PORT, JWT secret, database</p>
+      </div>
+      <div class="preset-card" onclick="loadPreset('django')">
+        <h4>Django</h4>
+        <p>SECRET_KEY, DEBUG, database, allowed hosts</p>
+      </div>
+      <div class="preset-card" onclick="loadPreset('rails')">
+        <h4>Rails</h4>
+        <p>RAILS_ENV, secret_key_base, database YAML</p>
+      </div>
+      <div class="preset-card" onclick="loadPreset('docker')">
+        <h4>Docker Compose</h4>
+        <p>POSTGRES, REDIS, network, volumes</p>
+      </div>
+    </div>
+    <div class="modal-actions"><button onclick="closeModal('presetModal')">Cancel</button></div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div class="modal-overlay" id="exportModal">
+  <div class="modal">
+    <h3>Export Variables</h3>
+    <p style="font-size:.82rem;color:var(--text-dim);margin-bottom:.75rem">Download your environment variables as a file.</p>
+    <label style="font-size:.82rem;display:block;margin-bottom:.5rem">Filename</label>
+    <select id="exportFilename" style="width:100%;margin-bottom:.5rem" onchange="document.getElementById('customName').style.display=this.value==='custom'?'block':'none'">
+      <option value=".env">.env</option>
+      <option value=".env.local">.env.local</option>
+      <option value=".env.production">.env.production</option>
+      <option value=".env.staging">.env.staging</option>
+      <option value=".env.test">.env.test</option>
+      <option value="custom">Custom...</option>
+    </select>
+    <input type="text" id="customName" class="export-filename" placeholder="custom.env" style="display:none">
+    <div class="modal-actions">
+      <button onclick="closeModal('exportModal')">Cancel</button>
+      <button onclick="doExport()" class="primary">Download</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+    <h3>Import .env File</h3>
+    <p style="font-size:.82rem;color:var(--text-dim);margin-bottom:.75rem">Paste .env content or upload a file.</p>
+    <textarea class="import-area" id="importArea" placeholder="Paste your .env content here...&#10;&#10;KEY=value&#10;ANOTHER_KEY=another value"></textarea>
+    <div style="margin-top:.75rem">
+      <input type="file" id="fileInput" accept=".env,.txt" style="display:none" onchange="handleFileUpload(event)">
+      <button onclick="document.getElementById('fileInput').click()">Upload File</button>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal('importModal')">Cancel</button>
+      <button onclick="doImport()" class="primary">Import</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="hiddenFileInput" accept=".env,.txt" style="display:none">
+
+<script>
+const PRESETS = {
+  node: [
+    { key: 'NODE_ENV', value: 'development' },
+    { key: 'PORT', value: '3000' },
+    { key: 'APP_NAME', value: 'my-app' },
+    { key: 'APP_URL', value: 'http://localhost:3000' },
+    { key: 'DB_HOST', value: 'localhost' },
+    { key: 'DB_PORT', value: '5432' },
+    { key: 'DB_NAME', value: 'myapp_db' },
+    { key: 'DB_USER', value: 'postgres' },
+    { key: 'DB_PASSWORD', value: '' },
+    { key: 'API_BASE_URL', value: 'https://api.example.com' },
+    { key: 'API_KEY', value: '' },
+    { key: 'JWT_SECRET', value: '' },
+    { key: 'JWT_EXPIRY', value: '7d' },
+    { key: 'LOG_LEVEL', value: 'info' },
+    { key: 'REDIS_URL', value: 'redis://localhost:6379' },
+  ],
+  django: [
+    { key: 'DJANGO_SETTINGS_MODULE', value: 'myproject.settings' },
+    { key: 'SECRET_KEY', value: '' },
+    { key: 'DEBUG', value: 'True' },
+    { key: 'ALLOWED_HOSTS', value: 'localhost,127.0.0.1' },
+    { key: 'DB_ENGINE', value: 'django.db.backends.postgresql' },
+    { key: 'DB_NAME', value: 'myproject_db' },
+    { key: 'DB_USER', value: 'postgres' },
+    { key: 'DB_PASSWORD', value: '' },
+    { key: 'DB_HOST', value: 'localhost' },
+    { key: 'DB_PORT', value: '5432' },
+    { key: 'STATIC_URL', value: '/static/' },
+    { key: 'MEDIA_URL', value: '/media/' },
+    { key: 'EMAIL_BACKEND', value: 'django.core.mail.backends.smtp.EmailBackend' },
+    { key: 'EMAIL_HOST', value: 'smtp.gmail.com' },
+    { key: 'EMAIL_PORT', value: '587' },
+    { key: 'EMAIL_HOST_USER', value: '' },
+    { key: 'EMAIL_HOST_PASSWORD', value: '' },
+  ],
+  rails: [
+    { key: 'RAILS_ENV', value: 'development' },
+    { key: 'RAILS_LOG_LEVEL', value: 'debug' },
+    { key: 'SECRET_KEY_BASE', value: '' },
+    { key: 'APP_HOST', value: 'localhost' },
+    { key: 'APP_PORT', value: '3000' },
+    { key: 'DATABASE_URL', value: 'postgresql://localhost/myapp_development' },
+    { key: 'DB_HOST', value: 'localhost' },
+    { key: 'DB_PORT', value: '5432' },
+    { key: 'DB_NAME', value: 'myapp_development' },
+    { key: 'DB_USER', value: 'postgres' },
+    { key: 'DB_PASSWORD', value: '' },
+    { key: 'REDIS_URL', value: 'redis://localhost:6379/0' },
+    { key: 'MAILER_SENDER', value: 'noreply@example.com' },
+    { key: 'SMTP_ADDRESS', value: 'smtp.gmail.com' },
+    { key: 'SMTP_PORT', value: '587' },
+    { key: 'SMTP_USERNAME', value: '' },
+    { key: 'SMTP_PASSWORD', value: '' },
+  ],
+  docker: [
+    { key: 'COMPOSE_PROJECT_NAME', value: 'myproject' },
+    { key: 'POSTGRES_DB', value: 'myapp_db' },
+    { key: 'POSTGRES_USER', value: 'postgres' },
+    { key: 'POSTGRES_PASSWORD', value: '' },
+    { key: 'POSTGRES_PORT', value: '5432' },
+    { key: 'REDIS_HOST', value: 'redis' },
+    { key: 'REDIS_PORT', value: '6379' },
+    { key: 'REDIS_PASSWORD', value: '' },
+    { key: 'APP_PORT', value: '3000' },
+    { key: 'APP_ENV', value: 'production' },
+    { key: 'NGINX_PORT', value: '80' },
+    { key: 'NGINX_SSL_PORT', value: '443' },
+    { key: 'NETWORK_DRIVER', value: 'bridge' },
+    { key: 'VOLUME_DRIVER', value: 'local' },
+    { key: 'TRAEFIK_ENABLED', value: 'false' },
+    { key: 'LOG_DRIVER', value: 'json-file' },
+  ],
+};
+
+let variables = [];
+let collapsedGroups = new Set();
+
+// --- Persistence ---
+function save() {
+  try { localStorage.setItem('env_vars_data', JSON.stringify(variables)); } catch(e) {}
+}
+function load() {
+  try {
+    const d = localStorage.getItem('env_vars_data');
+    if (d) variables = JSON.parse(d);
+  } catch(e) {}
+}
+
+// --- Type Detection ---
+function detectType(value) {
+  if (!value) return 'string';
+  const v = value.trim();
+  if (v === 'true' || v === 'false' || v === 'True' || v === 'False' || v === 'TRUE' || v === 'FALSE') return 'boolean';
+  if (/^-?\d+(\.\d+)?$/.test(v)) return 'number';
+  try { new URL(v); if (/^https?:\/\//i.test(v)) return 'url'; } catch(e) {}
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'email';
+  return 'string';
+}
+
+function typeClass(t) { return 'type-' + t; }
+
+// --- Grouping ---
+function getPrefix(key) {
+  const parts = key.split('_');
+  if (parts.length > 1) return parts[0].toUpperCase();
+  return 'OTHER';
+}
+
+function grouped() {
+  const map = {};
+  variables.forEach((v, i) => {
+    const p = getPrefix(v.key);
+    if (!map[p]) map[p] = [];
+    map[p].push({ ...v, _idx: i });
+  });
+  return map;
+}
+
+// --- Validation ---
+function validateValues() {
+  const errors = [];
+  const warns = [];
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  const typeFilter = document.getElementById('filterType').value;
+
+  variables.forEach((v, i) => {
+    if (search && !v.key.toLowerCase().includes(search) && !v.value.toLowerCase().includes(search)) return;
+    if (typeFilter && detectType(v.value) !== typeFilter) return;
+    if (!v.key.trim()) errors.push({ idx: i, msg: `Row ${i + 1}: Empty key` });
+    if (v.value === '') warns.push({ idx: i, msg: `${v.key || '(empty)'} has no value` });
+    if (v.key.includes('PASSWORD') || v.key.includes('SECRET') || v.key.includes('KEY')) {
+      if (v.value && v.value.length < 8) warns.push({ idx: i, msg: `${v.key} looks like a weak secret (${v.value.length} chars)` });
+    }
+    const t = detectType(v.value);
+    if (t === 'email' && v.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.value.trim())) {
+      errors.push({ idx: i, msg: `${v.key}: invalid email format` });
+    }
+    if (t === 'url' && v.value) {
+      try { new URL(v.value.trim()); } catch(e) { errors.push({ idx: i, msg: `${v.key}: invalid URL` }); }
+    }
+  });
+
+  // check duplicate keys
+  const keys = {};
+  variables.forEach((v, i) => {
+    const k = v.key.trim();
+    if (k) {
+      if (keys[k] !== undefined) errors.push({ idx: i, msg: `Duplicate key: ${k}` });
+      keys[k] = i;
+    }
+  });
+
+  return { errors, warns };
+}
+
+// --- Render ---
+function render() {
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  const typeFilter = document.getElementById('filterType').value;
+  const container = document.getElementById('groupsContainer');
+  const empty = document.getElementById('emptyState');
+
+  const groups = grouped();
+  const entries = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]));
+
+  const valResult = validateValues();
+  const errIdxs = new Set(valResult.errors.map(e => e.idx));
+  const warnIdxs = new Set(valResult.warns.map(w => w.idx));
+
+  if (variables.length === 0) {
+    container.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  let html = '';
+  for (const [prefix, vars] of entries) {
+    const filtered = vars.filter(v => {
+      if (search && !v.key.toLowerCase().includes(search) && !v.value.toLowerCase().includes(search)) return false;
+      if (typeFilter && detectType(v.value) !== typeFilter) return false;
+      return true;
+    });
+    if (filtered.length === 0) continue;
+
+    const collapsed = collapsedGroups.has(prefix);
+    html += `<div class="group-section">
+      <div class="group-header" onclick="toggleGroup('${prefix}')">
+        <h2>${prefix} <span class="group-badge">${filtered.length}</span></h2>
+        <span class="group-arrow ${collapsed ? '' : 'open'}">&#9654;</span>
+      </div>`;
+    if (!collapsed) {
+      html += '<div class="group-body">';
+      for (const v of filtered) {
+        const t = detectType(v.value);
+        const cls = errIdxs.has(v._idx) ? 'has-error' : warnIdxs.has(v._idx) ? 'has-warn' : '';
+        html += `<div class="var-row ${cls}">
+          <input class="var-key" value="${esc(v.key)}" data-idx="${v._idx}" data-field="key" placeholder="KEY_NAME">
+          <input class="var-val" value="${esc(v.value)}" data-idx="${v._idx}" data-field="value" placeholder="value">
+          <span class="var-type ${typeClass(t)}">${t}</span>
+          <div class="var-actions">
+            <button onclick="duplicateVar(${v._idx})" title="Duplicate">&#10697;</button>
+            <button class="del" onclick="deleteVar(${v._idx})" title="Delete">&#10005;</button>
+          </div>
+        </div>`;
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+  }
+
+  container.innerHTML = html;
+
+  // Attach input listeners
+  container.querySelectorAll('.var-key, .var-val').forEach(el => {
+    el.addEventListener('input', onVarChange);
+  });
+
+  if (!html) {
+    container.innerHTML = '<div class="empty-state"><p>No variables match your filter.</p></div>';
+  }
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function onVarChange(e) {
+  const idx = parseInt(e.target.dataset.idx);
+  const field = e.target.dataset.field;
+  if (variables[idx]) {
+    variables[idx][field] = e.target.value;
+    save();
+    // Update type badge without full re-render
+    const row = e.target.closest('.var-row');
+    const badge = row.querySelector('.var-type');
+    const t = detectType(variables[idx].value);
+    badge.className = 'var-type ' + typeClass(t);
+    badge.textContent = t;
+  }
+}
+
+function toggleGroup(prefix) {
+  if (collapsedGroups.has(prefix)) collapsedGroups.delete(prefix);
+  else collapsedGroups.add(prefix);
+  render();
+}
+
+function addVariable() {
+  variables.push({ key: '', value: '' });
+  save();
+  render();
+  // Focus the new key input
+  const inputs = document.querySelectorAll('.var-key');
+  if (inputs.length) inputs[inputs.length - 1].focus();
+}
+
+function deleteVar(idx) {
+  variables.splice(idx, 1);
+  save();
+  render();
+}
+
+function duplicateVar(idx) {
+  const v = variables[idx];
+  const newKey = v.key + '_COPY';
+  variables.splice(idx + 1, 0, { key: newKey, value: v.value });
+  save();
+  render();
+}
+
+// --- Validation Panel ---
+function validate() {
+  const { errors, warns } = validateValues();
+  const panel = document.getElementById('validationPanel');
+  const header = document.getElementById('valHeader');
+  const body = document.getElementById('valBody');
+
+  if (errors.length === 0 && warns.length === 0) {
+    panel.className = 'validation-panel show';
+    panel.classList.add('warn');
+    header.textContent = '✓ All variables look good!';
+    body.innerHTML = '<div class="val-item">No issues found.</div>';
+    setTimeout(() => panel.classList.remove('show'), 3000);
+    return;
+  }
+
+  panel.className = 'validation-panel show';
+  if (errors.length > 0) panel.classList.add('error');
+  else panel.classList.add('warn');
+
+  header.textContent = errors.length > 0
+    ? `${errors.length} error(s), ${warns.length} warning(s)`
+    : `${warns.length} warning(s)`;
+
+  let html = '';
+  for (const e of errors) html += `<div class="val-item"><span class="dot err"></span>${esc(e.msg)}</div>`;
+  for (const w of warns) html += `<div class="val-item"><span class="dot wrn"></span>${esc(w.msg)}</div>`;
+  body.innerHTML = html;
+
+  // Re-render to highlight errors
+  render();
+}
+
+// --- Presets ---
+function showPresetModal() { document.getElementById('presetModal').classList.add('show'); }
+function loadPreset(name) {
+  if (variables.length > 0 && !confirm('This will replace all current variables. Continue?')) return;
+  variables = PRESETS[name].map(v => ({ ...v }));
+  save();
+  render();
+  closeModal('presetModal');
+}
+
+// --- Export ---
+function showExportModal() { document.getElementById('exportModal').classList.add('show'); }
+function doExport() {
+  const sel = document.getElementById('exportFilename').value;
+  let filename = sel === 'custom' ? document.getElementById('customName').value.trim() : sel;
+  if (!filename) filename = '.env';
+
+  let content = '';
+  variables.forEach(v => {
+    const key = v.key.trim();
+    if (!key) return;
+    // Quote values with spaces, #, or starting with special chars
+    let val = v.value;
+    if (val && /[\s#"']/.test(val)) {
+      val = '"' + val.replace(/"/g, '\\"') + '"';
+    }
+    content += `${key}=${val}\n`;
+  });
+
+  const blob = new Blob([content], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  closeModal('exportModal');
+}
+
+// --- Import ---
+function importFile() { document.getElementById('importModal').classList.add('show'); }
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { document.getElementById('importArea').value = reader.result; };
+  reader.readAsText(file);
+}
+function doImport() {
+  const text = document.getElementById('importArea').value;
+  if (!text.trim()) return;
+
+  const existing = variables.length > 0;
+  if (existing && !confirm('Append to existing variables? (Cancel to replace)')) {
+    variables = [];
+  }
+
+  const lines = text.split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx < 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    let value = trimmed.slice(eqIdx + 1).trim();
+    // Unquote
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (key) variables.push({ key, value });
+  }
+
+  save();
+  render();
+  closeModal('importModal');
+  document.getElementById('importArea').value = '';
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+// Close modals on overlay click
+document.querySelectorAll('.modal-overlay').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('show'); });
+});
+
+// Keyboard shortcut
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.show').forEach(m => m.classList.remove('show'));
+});
+
+// Init
+load();
+render();
+</script>
+</body>
+</html>
